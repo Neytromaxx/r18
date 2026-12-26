@@ -25,12 +25,4 @@ export const authApi = {
       email, code, platform: 'web',
     })
   },
-
-  // POST /auth/login/google (ixtiyoriy)
-  loginGoogle(idToken) {
-    return api.post('/auth/login/google', {
-      id_token: idToken,
-      platform: 'web',
-    })
-  },
 }

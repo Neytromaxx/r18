@@ -89,4 +89,4 @@ refund qoʻlda qilinadi va unga bogʻliq W ham qoʻlda qaytariladi.
 ## Bayroq (admin panelga chiqarilmaydi)
 
 `DONATION_WALLET_ENABLED` — **faqat env** (m21). Uni s22 ga chiqarmang.
-Hamyon orqali donatni qaytarish huquqiy qaror talab qiladi (`OWNER_TASKS.md`).
+Hamyon orqali donatni qaytarish egasining qaroriga bogʻliq.

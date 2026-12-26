@@ -26,8 +26,8 @@ Donatello) va shu ish davomida topilganlar.
   nomi va `public_id` ni qoʻshish (m21) va r18 da havola qilib koʻrsatish
   kerak.
 - **Qurilma boʻyicha bonus cheklovi.** Vebda ishonchli qurilma signali paydo
-  boʻlsa (masalan, Telegram Mini App yoki SMS-tasdiq). Batafsil:
-  `OWNER_TASKS.md` §5.
+  boʻlsa (masalan, Telegram Mini App yoki SMS-tasdiq). Hozirgi fingerprint
+  faqat User-Agent va platformadan olinadi, shuning uchun u yaroqsiz.
 - **r18 uchun ESLint.** Repoda lint skripti yoʻq, tekshiruv faqat
   `vite build`. n20 dagi konfiguratsiyani olib, `npm run lint` qoʻshish
   mumkin. Yangi dev-bogʻliqlik boʻladi, shuning uchun alohida qaror kerak.

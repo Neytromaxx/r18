@@ -21,12 +21,6 @@ export const useAuthStore = defineStore('auth', () => {
     await fetchMe()
   }
 
-  async function loginWithGoogle(idToken) {
-    const { data } = await authApi.loginGoogle(idToken)
-    tokenStorage.set(data.access_token, data.refresh_token)
-    await fetchMe()
-  }
-
   // ── SSO: n20 (gaming)dan kelgan bir martalik kod bilan kirish ──
   async function loginWithSsoCode(code) {
     const { data } = await authApi.ssoExchange(code)
@@ -59,7 +53,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   return {
     user, isAuthenticated,
-    requestLoginCode, loginWithCode, loginWithGoogle, loginWithSsoCode,
+    requestLoginCode, loginWithCode, loginWithSsoCode,
     fetchMe, logout, init,
   }
 })
