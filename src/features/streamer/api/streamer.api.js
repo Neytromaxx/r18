@@ -5,11 +5,24 @@ export const streamerApi = {
   me() {
     return api.get('/streamer/me')
   },
-  // POST /streamer — streamer bo'lish ({ display_name, links? })
-  become(displayName, links = null) {
+  // POST /streamer — ariza (yoki rad etilgandan keyin qayta yuborish)
+  apply({ displayName, links, settings = null, consentVersion }) {
     return api.post('/streamer', {
       display_name: displayName,
-      ...(links ? { links } : {}),
+      links,
+      consent_version: consentVersion,
+      ...(settings ? { settings } : {}),
+    })
+  },
+  // POST /streamer/me/consent — qoidalar yangilanganda qayta rozilik
+  renewConsent(consentVersion) {
+    return api.post('/streamer/me/consent', { consent_version: consentVersion })
+  },
+  // POST /streamer/public/{publicId}/report — sahifaga shikoyat (auth'siz)
+  report(publicId, category, comment = '') {
+    return api.post(`/streamer/public/${publicId}/report`, {
+      category,
+      ...(comment ? { comment } : {}),
     })
   },
   // PATCH /streamer/me — nom / linklar / sozlamalar

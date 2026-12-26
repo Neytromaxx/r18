@@ -1,8 +1,16 @@
 <script setup>
-// Streamer bo'lish / overlay boshqaruvi. Streamer bo'lmasa — opt-in forma;
-// bo'lsa — overlay URL (OBS browser-source uchun) + token yangilash.
+// Streamer arizasi va kabineti. Profil boʻlmasa — ariza formasi; boʻlsa —
+// ariza holati, sozlamalar va overlay URL (OBS browser-source uchun).
+//
+// Tasdiqlangan strimerda nom, havola va alert fayllari darhol oʻzgarmaydi:
+// yangi qiymat moderatorda (`profile.pending`), ommada eskisi turadi. Forma
+// shuning uchun YANGI qiymatlar bilan toʻldiriladi — aks holda boshqa
+// sozlamani saqlash kutayotgan oʻzgarishni bekor qilardi.
 import { ref, computed, onMounted } from 'vue'
 import { toast } from 'vue-sonner'
+import { CONSENT_READY, CONSENT_VERSION } from '@/shared/constants/legal'
+import { errFields, errText } from '@/shared/utils/apiError'
+import ReviewStatus from './ReviewStatus.vue'
 import { streamerApi, STREAM_PLATFORMS } from '../api/streamer.api'
 import { useAuthStore } from '@/features/auth/store/auth.store'
 
@@ -26,6 +34,35 @@ const settings = ref({
 const tiers = ref([])              // [{ min_amount, url, label }]
 const uploadingTier = ref(-1)
 const busy = ref(false)
+const consent = ref(false)
+const errors = ref({})             // { display_name: '…', 'links.youtube': '…' }
+
+const status = computed(() => profile.value?.status || null)
+const suspended = computed(() => status.value === 'suspended')
+// Eski profil: havola yoki rozilik yoʻq — moderator uni tasdiqlay olmaydi
+const incomplete = computed(() => status.value === 'pending' && (
+  !profile.value.consent_version || !Object.keys(profile.value.links || {}).length
+))
+const needsSubmit = computed(() => !profile.value || status.value === 'rejected' || incomplete.value)
+const needsConsent = computed(() => CONSENT_READY && status.value === 'approved'
+  && profile.value.consent_version !== CONSENT_VERSION)
+
+// Moderatorda turgan oʻzgarishlar: nima kutmoqda va hozir ommada nima
+const waiting = computed(() => {
+  const p = profile.value
+  const w = p?.pending
+  if (!w) return []
+  const rows = []
+  if (w.display_name) rows.push({ what: `Nom: ${w.display_name}`, live: `Ommada hozir: ${p.display_name}` })
+  if (w.nickname) rows.push({ what: `Nik: ${w.nickname}`, live: 'Ommada eski nikingiz koʻrinmoqda' })
+  if ('avatar_url' in w) rows.push({ what: 'Avatar', live: 'Ommada eski avataringiz koʻrinmoqda' })
+  if (w.links) {
+    const live = Object.values(p.links || {}).map((u) => String(u).replace(/^https?:\/\/(www\.)?/i, ''))
+    rows.push({ what: 'Kanal havolalari', live: `Ommada hozir: ${live.join(', ') || 'yoʻq'}` })
+  }
+  if (w.tiers) rows.push({ what: 'Summa uchun ovoz va rasmlar', live: 'Efirda hozircha avvalgilari chiqadi' })
+  return rows
+})
 
 const overlayUrl = computed(() => {
   if (!profile.value?.overlay_token) return ''
@@ -41,13 +78,7 @@ async function load() {
   try {
     const { data } = await streamerApi.me()
     profile.value = data || null
-    if (profile.value) {
-      name.value = profile.value.display_name
-      links.value = { ...(profile.value.links || {}) }
-      const s = profile.value.settings || {}
-      settings.value = { ...settings.value, ...s }
-      tiers.value = Array.isArray(s.sound_tiers) ? s.sound_tiers.map((t) => ({ ...t })) : []
-    }
+    if (data) fill(data)
   } catch {
     profile.value = null
   } finally {
@@ -55,63 +86,115 @@ async function load() {
   }
 }
 
-async function become() {
-  if (name.value.trim().length < 2) { toast.error('Nom kamida 2 belgi'); return }
+function fill(data) {
+  const w = data.pending || {}
+  name.value = w.display_name ?? data.display_name
+  links.value = { ...(w.links ?? data.links ?? {}) }
+  const s = data.settings || {}
+  settings.value = { ...settings.value, ...s }
+  const list = w.tiers ?? s.sound_tiers
+  tiers.value = Array.isArray(list) ? list.map((t) => ({ ...t })) : []
+}
+
+// Bo'sh linklarni tashlab yuboramiz
+function cleanLinks() {
+  const out = {}
+  for (const [k, v] of Object.entries(links.value)) {
+    if (v && v.trim()) out[k] = v.trim()
+  }
+  return out
+}
+
+function cleanSettings() {
+  // Daraja ovoz YOKI media bo'lsa saqlanadi (faqat rasmli, ovozsiz alert ham mumkin)
+  const cleanTiers = tiers.value
+    .filter((t) => (t.url || t.media_url) && Number(t.min_amount) > 0)
+    .map((t) => ({
+      min_amount: Number(t.min_amount),
+      url: t.url || '',
+      start_at: Number(t.start_at) || 0,
+      media_url: t.media_url || '',
+      label: (t.label || '').trim(),
+    }))
+  return {
+    min_amount: Number(settings.value.min_amount) || 5000,
+    alert_duration: Number(settings.value.alert_duration) || 8,
+    show_amount: !!settings.value.show_amount,
+    show_message: !!settings.value.show_message,
+    sound_enabled: !!settings.value.sound_enabled,
+    sound_duration: Number(settings.value.sound_duration) || 0,
+    tts_enabled: !!settings.value.tts_enabled,
+    tts_max_chars: Number(settings.value.tts_max_chars) || 200,
+    tts_max_repeat: Number(settings.value.tts_max_repeat) || 5,
+    tts_lang: settings.value.tts_lang || 'auto',
+    sound_tiers: cleanTiers,
+  }
+}
+
+function showError(e) {
+  const msg = errText(e)
+  errors.value = Object.fromEntries(errFields(e).map((f) => [f, msg]))
+  toast.error(msg)
+}
+
+// Ariza: birinchi marta, rad etilgandan keyin yoki eski profilni toʻldirib
+async function submitApplication() {
+  errors.value = {}
+  const list = cleanLinks()
+  if (name.value.trim().length < 2) errors.value.display_name = 'Nom kamida 2 belgi boʻlsin.'
+  if (!Object.keys(list).length) errors.value.links = 'Kamida bitta kanal havolasini kiriting.'
+  if (!consent.value) errors.value.consent_version = 'Davom etish uchun rozilik kerak.'
+  if (Object.keys(errors.value).length) return
   busy.value = true
   try {
-    const { data } = await streamerApi.become(name.value.trim())
+    const { data } = await streamerApi.apply({
+      displayName: name.value.trim(),
+      links: list,
+      settings: profile.value ? cleanSettings() : null,
+      consentVersion: CONSENT_VERSION,
+    })
     profile.value = data
-    toast.success('Siz endi streamersiz! 🎥')
+    fill(data)
+    consent.value = false
+    toast.success('Ariza yuborildi')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   } catch (e) {
-    toast.error(e.response?.data?.error?.message || 'Xatolik')
+    showError(e)
   } finally {
     busy.value = false
   }
 }
 
 async function saveProfile() {
+  errors.value = {}
   busy.value = true
   try {
-    // Bo'sh linklarni tashlab yuboramiz
-    const cleanLinks = {}
-    for (const [k, v] of Object.entries(links.value)) {
-      if (v && v.trim()) cleanLinks[k] = v.trim()
-    }
-    // Daraja ovoz YOKI media bo'lsa saqlanadi (faqat rasmli, ovozsiz alert ham mumkin)
-    const cleanTiers = tiers.value
-      .filter((t) => (t.url || t.media_url) && Number(t.min_amount) > 0)
-      .map((t) => ({
-        min_amount: Number(t.min_amount),
-        url: t.url || '',
-        start_at: Number(t.start_at) || 0,
-        media_url: t.media_url || '',
-        label: (t.label || '').trim(),
-      }))
     const { data } = await streamerApi.updateProfile({
-      displayName: name.value.trim(),
-      links: cleanLinks,
-      settings: {
-        min_amount: Number(settings.value.min_amount) || 5000,
-        alert_duration: Number(settings.value.alert_duration) || 8,
-        show_amount: !!settings.value.show_amount,
-        show_message: !!settings.value.show_message,
-        sound_enabled: !!settings.value.sound_enabled,
-        sound_duration: Number(settings.value.sound_duration) || 0,
-        tts_enabled: !!settings.value.tts_enabled,
-        tts_max_chars: Number(settings.value.tts_max_chars) || 200,
-        tts_max_repeat: Number(settings.value.tts_max_repeat) || 5,
-        tts_lang: settings.value.tts_lang || 'auto',
-        sound_tiers: cleanTiers,
-      },
+      // Toʻxtatilgan strimer faqat sozlamalarini oʻzgartira oladi
+      displayName: suspended.value ? null : name.value.trim(),
+      links: suspended.value ? null : cleanLinks(),
+      settings: cleanSettings(),
     })
     profile.value = data
-    links.value = { ...(data.links || {}) }
-    const s = data.settings || {}
-    settings.value = { ...settings.value, ...s }
-    tiers.value = Array.isArray(s.sound_tiers) ? s.sound_tiers.map((t) => ({ ...t })) : []
-    toast.success('Saqlandi')
+    fill(data)
+    if (data.pending) toast.success('Saqlandi. Koʻrib chiqiladigan oʻzgarishlar yuqorida.')
+    else if (needsSubmit.value) toast.success('Saqlandi. Endi arizani yuboring.')
+    else toast.success('Saqlandi')
   } catch (e) {
-    toast.error(e.response?.data?.error?.message || 'Xatolik')
+    showError(e)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function acceptRules() {
+  busy.value = true
+  try {
+    profile.value = (await streamerApi.renewConsent(CONSENT_VERSION)).data
+    consent.value = false
+    toast.success('Rozilik saqlandi')
+  } catch (e) {
+    toast.error(errText(e))
   } finally {
     busy.value = false
   }
@@ -204,41 +287,68 @@ onMounted(load)
   <div class="streamer">
     <div v-if="loading" class="muted">Yuklanmoqda…</div>
 
-    <!-- Streamer emas — opt-in -->
-    <template v-else-if="!profile">
-      <div class="intro">
+    <template v-else>
+      <!-- Streamer emas — ariza -->
+      <div v-if="!profile" class="intro">
         <div class="ic"><i class="fa-solid fa-video"></i></div>
         <h3>Streamer boʻling</h3>
-        <p>Donatlaringiz jonli efirda OBS overlay orqali koʻrsatiladi.</p>
+        <p>Donatlaringiz jonli efirda OBS overlay orqali koʻrsatiladi. Arizangizni moderator koʻrib chiqadi.</p>
       </div>
-      <label class="lbl">Koʻrsatiladigan nom</label>
-      <input v-model="name" type="text" maxlength="80" placeholder="Masalan: EpsilonKing" class="inp" />
-      <button class="btn-primary" :disabled="busy" @click="become">
-        {{ busy ? '…' : "Streamer boʻlish" }}
-      </button>
-    </template>
+      <ReviewStatus v-else :profile="profile" :incomplete="incomplete" />
 
-    <!-- Streamer -->
-    <template v-else>
-      <div class="badge-streamer"><i class="fa-solid fa-circle-check"></i> Siz streamersiz</div>
+      <section v-if="waiting.length" class="wait" data-test="pending-changes">
+        <h2><i class="fa-solid fa-clock"></i> Koʻrib chiqilayotgan oʻzgarishlar</h2>
+        <p v-for="w in waiting" :key="w.what"><b>{{ w.what }}</b><span>{{ w.live }}</span></p>
+      </section>
 
-      <label class="lbl">Koʻrsatiladigan nom</label>
-      <input v-model="name" type="text" maxlength="80" class="inp" />
+      <section v-if="needsConsent" class="wait">
+        <h2>Qoidalar yangilandi</h2>
+        <p><RouterLink to="/legal/offer">Ommaviy oferta</RouterLink>ni oʻqib, roziligingizni tasdiqlang.</p>
+        <button class="btn-mini" :disabled="busy" @click="acceptRules">Oʻqidim, roziman</button>
+      </section>
 
-      <label class="lbl">Streaming / ijtimoiy havolalar</label>
-      <p class="hint">Public donat sahifangizda koʻrinadi.</p>
+      <label class="lbl" for="sp-name">Koʻrsatiladigan nom</label>
+      <input
+        id="sp-name" v-model="name" type="text" maxlength="80" class="inp" :disabled="suspended"
+        placeholder="Masalan: EpsilonKing" data-test="display-name"
+      />
+      <p v-if="errors.display_name" class="err" data-test="err-name">{{ errors.display_name }}</p>
+
+      <label class="lbl">Kanal havolalari</label>
+      <p class="hint">Kamida bittasi kerak. Moderator kanalingizni shu orqali tekshiradi, tomoshabinlar esa donat sahifangizda koʻradi.</p>
       <div class="links">
-        <div v-for="pf in PLATFORMS" :key="pf.key" class="link-row">
-          <span class="link-ic" :style="{ color: pf.color }"><i :class="pf.icon"></i></span>
-          <input
-            v-model="links[pf.key]"
-            type="url"
-            :placeholder="pf.label + ' havolasi'"
-            class="inp"
-          />
+        <div v-for="pf in PLATFORMS" :key="pf.key">
+          <div class="link-row">
+            <span class="link-ic" :style="{ color: pf.color }"><i :class="pf.icon"></i></span>
+            <input
+              v-model="links[pf.key]"
+              type="url"
+              :placeholder="pf.label + ' havolasi'"
+              :aria-label="pf.label + ' havolasi'"
+              :disabled="suspended"
+              :data-test="`link-${pf.key}`"
+              class="inp"
+            />
+          </div>
+          <p v-if="errors[`links.${pf.key}`]" class="err in">{{ errors[`links.${pf.key}`] }}</p>
         </div>
       </div>
+      <p v-if="errors.links" class="err" data-test="err-links">{{ errors.links }}</p>
 
+      <template v-if="needsSubmit">
+        <label class="toggle consent">
+          <input v-model="consent" type="checkbox" data-test="consent-check" />
+          <span><RouterLink to="/legal/offer" target="_blank">Ommaviy oferta</RouterLink> shartlarini oʻqidim va roziman</span>
+        </label>
+        <p v-if="errors.consent_version" class="err">{{ errors.consent_version }}</p>
+        <button class="btn-primary" :disabled="busy" data-test="apply" @click="submitApplication">
+          {{ busy ? 'Yuborilmoqda…' : status === 'rejected' ? 'Arizani qayta yuborish' : 'Ariza yuborish' }}
+        </button>
+      </template>
+    </template>
+
+    <!-- Overlay va sozlamalar: tasdiqdan oldin ham tayyorlab qoʻyish mumkin -->
+    <template v-if="!loading && profile">
       <label class="lbl">Donat sozlamalari</label>
       <div class="settings">
         <div class="set-row">
@@ -316,6 +426,7 @@ onMounted(load)
         </div>
         <button class="btn-add" @click="addTier"><i class="fa-solid fa-plus"></i> Daraja qoʻshish</button>
       </div>
+      <p v-if="errors.sound_tiers" class="err">{{ errors.sound_tiers }}</p>
 
       <!-- TTS: xabarni ovoz bilan o'qish -->
       <label class="lbl">Xabarni ovoz bilan oʻqish (TTS)</label>
@@ -348,8 +459,11 @@ onMounted(load)
         {{ busy ? '…' : 'Saqlash' }}
       </button>
 
-      <label v-if="publicUrl" class="lbl">Public donat sahifangiz</label>
-      <div v-if="publicUrl" class="overlay-box">
+      <label v-if="publicUrl" class="lbl">Donat sahifangiz</label>
+      <p v-if="publicUrl && !profile.accepting_donations" class="hint" data-test="share-locked">
+        {{ suspended ? 'Sahifa toʻxtatilgan, havolani hozir tarqatmang.' : 'Havola sahifangiz tasdiqlangach shu yerda chiqadi.' }}
+      </p>
+      <div v-else-if="publicUrl" class="overlay-box" data-test="share-link">
         <code>{{ publicUrl }}</code>
         <a class="btn-mini" :href="publicUrl" target="_blank" rel="noopener" title="Ochish"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
         <button class="btn-mini" @click="copyPublic" title="Nusxa"><i class="fa-solid fa-copy"></i></button>
@@ -402,7 +516,17 @@ onMounted(load)
 .btn-mini.danger { color: #ef4444; }
 .btn-mini { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .btn-add { height: 40px; border-radius: 10px; background: rgba(0, 212, 255, 0.08); border: 1px dashed var(--glass-border, rgba(89,133,189,0.35)); color: var(--c-accent, #00d4ff); font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 6px; }
-.badge-streamer { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 6px 12px; border-radius: 999px; background: rgba(34, 197, 94, 0.14); color: var(--c-success, #22c55e); font-weight: 700; font-size: var(--fs-sm); }
+.wait { padding: 12px 14px; border-radius: 14px; border: 1px dashed rgba(245, 158, 11, 0.5); display: flex; flex-direction: column; gap: 8px; font-size: 0.85rem; }
+.wait h2 { font-size: 0.9rem; font-weight: 800; color: #ffc25c; }
+.wait p { display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.wait span { color: var(--c-text-dim); font-size: 0.8rem; }
+.wait a, .consent a { color: var(--c-accent); }
+.err { font-size: 0.8rem; color: #ff8a8a; }
+.err.in { padding: 4px 0 0 38px; }
+.consent { margin-top: 12px; line-height: 1.4; }
+.consent input { flex-shrink: 0; }
+.inp:disabled { opacity: 0.55; }
+.inp:focus-visible, .btn-primary:focus-visible, .btn-mini:focus-visible { outline: 2px solid var(--c-accent); outline-offset: 2px; }
 .overlay-box { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: rgba(6, 13, 26, 0.6); border: 1px solid var(--glass-border); }
 .overlay-box code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs, 0.72rem); color: var(--c-accent, #00d4ff); }
 .btn-primary { height: 48px; margin-top: 12px; border-radius: 12px; background: var(--c-accent, #00d4ff); color: var(--c-bg-base, #04101f); font-weight: 800; border: none; }

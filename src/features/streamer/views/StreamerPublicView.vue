@@ -17,8 +17,10 @@ import { streamerApi, STREAM_PLATFORMS } from '../api/streamer.api'
 import { billingApi } from '@/features/wallet/api/billing.api'
 import { useAuthStore } from '@/features/auth/store/auth.store'
 import { fmtSom } from '@/shared/utils/money'
+import { errCode, errFields, errText } from '@/shared/utils/apiError'
 import DonationAlert from '@/features/donations/components/DonationAlert.vue'
 import SiteFooter from '@/shared/components/SiteFooter.vue'
+import ReportModal from '../components/ReportModal.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -37,8 +39,18 @@ const senderName = ref('')
 const anonymous = ref(false)
 const coverFee = ref(true)
 const sending = ref(false)
+const reporting = ref(false)
+// Moderatsiya rad etgan maydonlar. Matn va summa joyida qoladi.
+const rejectedFields = ref({ message: false, guest_name: false })
 
 const platforms = STREAM_PLATFORMS
+
+// Tasdiqlanmagan yoki toʻxtatilgan sahifa: nom ham, forma ham koʻrsatilmaydi
+const closed = computed(() => profile.value?.accepting_donations === false)
+const isOwn = computed(() => auth.user?.public_id === publicId)
+
+watch(message, () => { rejectedFields.value.message = false })
+watch([senderName, anonymous], () => { rejectedFields.value.guest_name = false })
 
 function linkList() {
   const l = profile.value?.links || {}
@@ -100,7 +112,7 @@ let quoteTimer = null
 
 async function fetchQuote() {
   const amt = amountNum.value
-  if (!profile.value || amt <= 0) {
+  if (!profile.value || closed.value || amt <= 0) {
     quote.value = null
     return
   }
@@ -206,7 +218,18 @@ async function donate() {
     }
     window.location.href = data.checkout_url
   } catch (e) {
-    toast.error(e.response?.data?.error?.message || e.response?.data?.detail || 'Yuborilmadi')
+    const code = errCode(e)
+    if (code === 'message_not_allowed') {
+      const bad = errFields(e)
+      rejectedFields.value = {
+        message: bad.includes('message') || !bad.length,
+        guest_name: bad.includes('guest_name'),
+      }
+      return
+    }
+    // Sahifa ochiq turganda strimer toʻxtatildi
+    if (code === 'streamer_not_approved') profile.value = { ...profile.value, accepting_donations: false }
+    toast.error(errText(e, 'Yuborilmadi'))
   } finally {
     sending.value = false
   }
@@ -250,6 +273,16 @@ onMounted(load)
         <h2>Streamer topilmadi</h2>
         <p>Havola notoʻgʻri yoki streamer profili hali faollashtirilmagan.</p>
         <RouterLink to="/" class="sp-back-home">Bosh sahifaga qaytish</RouterLink>
+      </div>
+
+      <div v-else-if="closed" class="sp-state glass" data-test="closed">
+        <div class="sp-nf-ic off"><i class="fa-solid fa-circle-pause"></i></div>
+        <h2>Bu sahifa hozircha donat qabul qilmaydi</h2>
+        <template v-if="isOwn">
+          <p>Bu sizning sahifangiz. Ariza holati kabinetda.</p>
+          <RouterLink to="/cabinet" class="sp-back-home">Kabinetni ochish</RouterLink>
+        </template>
+        <RouterLink v-else to="/find" class="sp-back-home">Boshqa streamerni topish</RouterLink>
       </div>
 
       <div v-else class="sp-card glass anim-rise">
@@ -368,7 +401,10 @@ onMounted(load)
                 <i class="fa-solid fa-user-secret"></i> Anonim
               </button>
             </div>
-            <p class="sp-field-note">Boʻsh qolsa — Anonim</p>
+            <p v-if="rejectedFields.guest_name" class="sp-warn-text" role="alert" data-test="name-rejected">
+              Ismda taqiqlangan soʻz yoki havola bor. Ismni oʻzgartiring.
+            </p>
+            <p v-else class="sp-field-note">Boʻsh qolsa — Anonim</p>
           </div>
 
           <!-- 3. Summa + Tezkor chiplar -->
@@ -448,7 +484,13 @@ onMounted(load)
               maxlength="280"
               placeholder="Streamerga xabar yoki savolingizni yozing…"
               class="sp-textarea"
+              :class="{ invalid: rejectedFields.message }"
+              :aria-invalid="rejectedFields.message"
+              data-test="message"
             ></textarea>
+            <p v-if="rejectedFields.message" class="sp-warn-text" role="alert" data-test="message-rejected">
+              Xabarda taqiqlangan soʻz yoki havola bor. Matnni oʻzgartiring.
+            </p>
           </div>
 
           <!-- 5. Cover-fee switch + Hisob-kitob -->
@@ -543,8 +585,12 @@ onMounted(load)
           </p>
         </div>
       </div>
+      <button v-if="profile && !closed && !isOwn" type="button" class="sp-report" data-test="report" @click="reporting = true">
+        Shikoyat qilish
+      </button>
       <SiteFooter class="sp-footer" />
     </main>
+    <ReportModal v-if="reporting" :public-id="String(publicId)" @close="reporting = false" />
   </div>
 </template>
 
@@ -663,6 +709,26 @@ onMounted(load)
   font-size: 26px;
   background: rgba(239, 68, 68, 0.12);
   color: #ef4444;
+}
+.sp-nf-ic.off {
+  background: rgba(143, 168, 200, 0.12);
+  color: var(--c-text-dim, #8fa8c8);
+}
+.sp-textarea.invalid {
+  border-color: #ef4444;
+}
+.sp-report {
+  margin-top: 14px;
+  min-height: 36px;
+  padding: 0 12px;
+  background: none;
+  color: var(--c-text-dim, #8fa8c8);
+  font-size: 0.78rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sp-report:hover {
+  color: var(--c-text, #f0f8ff);
 }
 .sp-state h2 {
   color: var(--c-text, #f0f8ff);

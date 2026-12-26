@@ -5,8 +5,8 @@
 // index.html ga streamerning nomi, tavsifi va rasmi (og:image) qoʻyiladi.
 // Sahifaning qolgan qismi oʻzgarmaydi — SPA avvalgidek yuklanadi.
 //
-// Streamer topilmasa yoki API javob bermasa — hech narsa qilinmaydi
-// (standart meta bilan oddiy index.html).
+// Streamer topilmasa, tasdiqlanmagan boʻlsa yoki API javob bermasa — hech
+// narsa qilinmaydi (standart meta bilan oddiy index.html).
 //
 // Kesh: edgeʼda 10 daqiqa (yangi deployda tozalanadi).
 
@@ -62,7 +62,7 @@ export default async function middleware(request) {
   const url = new URL(request.url)
   const publicId = decodeURIComponent(url.pathname.split('/')[2] || '')
   const profile = await fetchProfile(publicId)
-  if (!profile?.display_name) return undefined   // standart meta
+  if (!profile?.display_name || profile.accepting_donations === false) return undefined   // standart meta
 
   const indexRes = await fetch(new URL('/index.html', url))
   if (!indexRes.ok) return undefined
