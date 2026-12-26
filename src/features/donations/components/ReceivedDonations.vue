@@ -65,6 +65,9 @@ defineExpose({ load })
               <span v-else>{{ seg.v }}</span>
             </template>
           </div>
+          <div v-else-if="d.message_hidden" class="msg hidden-note" data-test="message-hidden">
+            Xabar yashirildi: unda taqiqlangan soʻz yoki havola bor edi. Pul toʻliq tushgan.
+          </div>
         </div>
       </div>
     </div>
@@ -85,6 +88,7 @@ defineExpose({ load })
 .covered-chip { font-size: 0.66rem; font-weight: 800; padding: 1px 7px; border-radius: 999px; background: rgba(0, 212, 255, 0.14); color: var(--c-accent, #00d4ff); }
 .time { font-size: 0.72rem; color: var(--c-text-dim, #8fa8c8); }
 .msg { font-size: var(--fs-sm); color: var(--c-text); margin-top: 3px; word-break: break-word; }
+.hidden-note { color: var(--c-text-dim); font-style: italic; }
 .msg-link {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 1px 7px; margin: 0 2px;

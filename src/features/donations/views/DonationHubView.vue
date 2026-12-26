@@ -1,28 +1,36 @@
 <script setup>
 // Donat hub — pastki "Donatlar" tab ichidagi boʻlimlar:
-//   Yuborilganlar · Kelgan · Top
+//   Yuborilganlar · Kelgan · Daromad (strimerga) · Top
 //
 // Hamyon (toʻldirish) va hamyondan yuborish mydonation da YOʻQ: hamyon
 // orqali donat huquqiy sabab bilan yopiq. Donat faqat streamer
 // sahifasidan, karta (Payme) orqali.
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import SentDonations from '../components/SentDonations.vue'
 import ReceivedDonations from '../components/ReceivedDonations.vue'
+import EarningsPanel from '../components/EarningsPanel.vue'
 import TopDonors from '../components/TopDonors.vue'
 import { streamerApi } from '@/features/streamer/api/streamer.api'
 
-const tabs = [
+const route = useRoute()
+const isStreamer = ref(false)
+const ALL = [
   { key: 'sent', label: 'Yuborilganlar', icon: 'fa-solid fa-paper-plane' },
   { key: 'received', label: 'Kelgan', icon: 'fa-solid fa-inbox' },
+  { key: 'earnings', label: 'Daromad', icon: 'fa-solid fa-sack-dollar', streamer: true },
   { key: 'top', label: 'Top', icon: 'fa-solid fa-ranking-star' },
 ]
+const tabs = computed(() => ALL.filter((t) => !t.streamer || isStreamer.value))
 const active = ref('sent')
 
 // Standart tab: streamerga "Kelgan", qolganlarga "Yuborilganlar"
 onMounted(async () => {
   try {
     const { data } = await streamerApi.me()
-    if (data) active.value = 'received'
+    if (!data) return
+    isStreamer.value = true
+    active.value = route.query.tab === 'earnings' ? 'earnings' : 'received'
   } catch { /* streamer emas */ }
 })
 </script>
@@ -50,6 +58,7 @@ onMounted(async () => {
     <div class="panel">
       <SentDonations v-if="active === 'sent'" />
       <ReceivedDonations v-else-if="active === 'received'" />
+      <EarningsPanel v-else-if="active === 'earnings'" />
       <TopDonors v-else-if="active === 'top'" />
     </div>
   </div>
@@ -69,8 +78,8 @@ onMounted(async () => {
   overflow-x: auto;
 }
 .subtab {
-  flex: 1;
-  min-width: 72px;
+  flex: 1 0 auto;
+  min-width: 66px;
   display: flex;
   flex-direction: column;
   align-items: center;

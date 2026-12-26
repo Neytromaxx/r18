@@ -57,6 +57,8 @@ export default async function handler(request) {
     try {
       const r = await fetch(`${API}/streamer/public/${encodeURIComponent(id)}`)
       if (r.ok) profile = await r.json()
+      // Tasdiqlanmagan yoki toʻxtatilgan strimer — standart rasm
+      if (profile?.accepting_donations === false) profile = null
     } catch { /* standart rasm */ }
   }
   const node = card({
