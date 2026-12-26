@@ -575,8 +575,8 @@ onMounted(load)
           </button>
 
           <p class="sp-consent" data-test="consent">
-            Yuborish orqali <RouterLink to="/legal/offer">Ommaviy oferta</RouterLink>
-            shartlariga rozilik bildirasiz
+            Yuborish orqali <RouterLink to="/legal/offer">Ommaviy oferta</RouterLink> hamda
+            <RouterLink to="/legal/payment">Toʻlov va qaytarish</RouterLink> shartlariga rozilik bildirasiz
           </p>
 
           <p class="sp-foot-note">

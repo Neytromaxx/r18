@@ -303,7 +303,7 @@ onMounted(load)
 
       <section v-if="needsConsent" class="wait">
         <h2>Qoidalar yangilandi</h2>
-        <p><RouterLink to="/legal/offer">Ommaviy oferta</RouterLink>ni oʻqib, roziligingizni tasdiqlang.</p>
+        <p class="inline"><RouterLink to="/legal/offer">Ommaviy oferta</RouterLink> va <RouterLink to="/legal/rules">taqiqlangan kontent</RouterLink> qoidalarini oʻqib, roziligingizni tasdiqlang.</p>
         <button class="btn-mini" :disabled="busy" @click="acceptRules">Oʻqidim, roziman</button>
       </section>
 
@@ -338,7 +338,7 @@ onMounted(load)
       <template v-if="needsSubmit">
         <label class="toggle consent">
           <input v-model="consent" type="checkbox" data-test="consent-check" />
-          <span><RouterLink to="/legal/offer" target="_blank">Ommaviy oferta</RouterLink> shartlarini oʻqidim va roziman</span>
+          <span><RouterLink to="/legal/offer" target="_blank">Ommaviy oferta</RouterLink> va <RouterLink to="/legal/rules" target="_blank">taqiqlangan kontent</RouterLink> qoidalarini oʻqidim va roziman</span>
         </label>
         <p v-if="errors.consent_version" class="err">{{ errors.consent_version }}</p>
         <button class="btn-primary" :disabled="busy" data-test="apply" @click="submitApplication">
@@ -519,6 +519,7 @@ onMounted(load)
 .wait { padding: 12px 14px; border-radius: 14px; border: 1px dashed rgba(245, 158, 11, 0.5); display: flex; flex-direction: column; gap: 8px; font-size: 0.85rem; }
 .wait h2 { font-size: 0.9rem; font-weight: 800; color: #ffc25c; }
 .wait p { display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.wait p.inline { display: block; }
 .wait span { color: var(--c-text-dim); font-size: 0.8rem; }
 .wait a, .consent a { color: var(--c-accent); }
 .err { font-size: 0.8rem; color: #ff8a8a; }

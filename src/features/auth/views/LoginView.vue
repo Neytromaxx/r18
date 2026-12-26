@@ -3,7 +3,6 @@ import { ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { toast } from 'vue-sonner'
 import { useAuthStore } from '../store/auth.store'
-import GoogleSignInButton from '../components/GoogleSignInButton.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -72,12 +71,6 @@ async function handleSubmit() {
           <span v-else>Kod yuborish</span>
         </button>
       </form>
-
-      <div class="divider"><span>YOKI</span></div>
-
-      <div class="google-wrap">
-        <GoogleSignInButton />
-      </div>
     </div>
   </div>
 </template>
@@ -173,22 +166,4 @@ async function handleSubmit() {
   animation: spin 0.6s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
-
-.divider {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-md);
-  margin: var(--sp-lg) 0;
-  color: var(--c-text-dim);
-  font-size: var(--fs-xs);
-}
-.divider::before,
-.divider::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--glass-border);
-}
-
-.google-wrap { display: flex; justify-content: center; }
 </style>

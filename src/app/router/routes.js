@@ -43,8 +43,9 @@ export const routes = [
       { path: '', name: 'home', component: () => import('@/features/home/views/HomeView.vue') },
       // Streamer qidiruvi — "Donat yuborish" (auth'siz)
       { path: 'find', name: 'find', component: () => import('@/features/streamer/views/FindStreamerView.vue') },
-      // Ommaviy oferta va maxfiylik siyosati (matn egasidan)
-      { path: 'legal/:doc(offer|privacy)', name: 'legal', component: () => import('@/features/legal/views/LegalView.vue') },
+      // Huquqiy hujjatlar (matn — src/content/legal, egasidan) va aloqa
+      { path: 'legal/:doc(offer|payment|security|privacy|rules)', name: 'legal', component: () => import('@/features/legal/views/LegalView.vue') },
+      { path: 'contacts', name: 'contacts', component: () => import('@/features/legal/views/ContactsView.vue') },
       { path: 'hub', name: 'hub', component: () => import('@/features/donations/views/DonationHubView.vue'), meta: { requiresAuth: true } },
       { path: 'cabinet', name: 'cabinet', component: () => import('@/features/streamer/views/CabinetView.vue'), meta: { requiresAuth: true } },
       { path: 'profile', name: 'profile', component: () => import('@/features/profile/views/ProfileView.vue'), meta: { requiresAuth: true } },
